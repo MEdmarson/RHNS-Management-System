@@ -39,6 +39,8 @@ function escapeHtml(s) {
 }
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const TERM_IDS = [1, 2, 3];
+const termsOf = s => s.term_ids || TERM_IDS;                       // Specialized subjects have only Term 1 (= the final grade)
+const termWord = (n, s) => s.one_term ? 'this subject' : `Term ${n}`;
 
 function relTime(iso) {
   const d = new Date(iso);
@@ -145,15 +147,15 @@ window.addEventListener('popstate', e => showView(e.state?.view || location.hash
 // Subject hints and filters
 // ---------------------------------------------------------------------------
 function subjectHint(s) {
-  const incTerm = TERM_IDS.find(n => s.term_status[n] === 'inc');
+  const incTerm = termsOf(s).find(n => s.term_status[n] === 'inc');
   if (incTerm) {
     return { cls: 'bad', text: s.finished_by_teacher
-      ? `INC in Term ${incTerm}. This subject is finished, so approach ${s.teacher} to ask how to clear it.`
-      : `INC in Term ${incTerm}. Submit the missing requirements to your teacher.` };
+      ? `INC in ${termWord(incTerm, s)}. This subject is finished, so approach ${s.teacher} to ask how to clear it.`
+      : `INC in ${termWord(incTerm, s)}. Submit the missing requirements to your teacher.` };
   }
-  const missedTerm = TERM_IDS.find(n => (s.term_missed?.[n] || []).length);
+  const missedTerm = termsOf(s).find(n => (s.term_missed?.[n] || []).length);
   if (missedTerm) {
-    return { cls: 'bad', text: `Missed ${s.term_missed[missedTerm].join(', ')} in Term ${missedTerm}. Submit it or ask ${s.teacher} about a make-up.` };
+    return { cls: 'bad', text: `Missed ${s.term_missed[missedTerm].join(', ')} in ${termWord(missedTerm, s)}. Submit it or ask ${s.teacher} about a make-up.` };
   }
   const t = s.target;
   if (!t) return null;
@@ -169,7 +171,7 @@ function subjectHint(s) {
 
 const needsAttention = s =>
   s.has_inc || s.status === 'Failed' ||
-  TERM_IDS.some(n => s.term_status[n] === 'failed' || (s.term_missed?.[n] || []).length) || s.target?.state === 'out_of_reach';
+  termsOf(s).some(n => s.term_status[n] === 'failed' || (s.term_missed?.[n] || []).length) || s.target?.state === 'out_of_reach';
 
 // Order here is the order of the chips: current subjects first, "All" last
 const SUBJECT_FILTERS = {
@@ -180,15 +182,15 @@ const SUBJECT_FILTERS = {
   all:       { label: 'All',             fn: () => true },
 };
 
-// A grade only counts once all 3 terms are graded, there is no INC, and the subject is final
-const hasFinalGrade = s => s.is_final && !s.has_inc && s.graded_count === TERM_IDS.length && (s.term_grade != null || s.final_letter != null);
+// A grade only counts once every term of the subject is graded (3, or 1 for Specialized), there is no INC, and the subject is final
+const hasFinalGrade = s => s.is_final && !s.has_inc && s.graded_count === termsOf(s).length && (s.term_grade != null || s.final_letter != null);
 const finalGradeText = s => s.term_grade ?? s.final_letter;   // number when scores are shown, otherwise the letter
 
 function priority(s) {
   if (s.has_inc) return 4;
   if (s.status === 'Failed' || s.target?.state === 'out_of_reach') return 3;
-  if (TERM_IDS.some(n => s.term_status[n] === 'failed')) return 3;
-  if (TERM_IDS.some(n => (s.term_missed?.[n] || []).length)) return 2;
+  if (termsOf(s).some(n => s.term_status[n] === 'failed')) return 3;
+  if (termsOf(s).some(n => (s.term_missed?.[n] || []).length)) return 2;
   if (s.target?.state === 'reachable') return 1;
   return 0;
 }
@@ -299,7 +301,9 @@ function miniTerm(n, s) {
   if (st === 'passed' || st === 'failed') { text = g ?? (st === 'passed' ? '✓' : '✗'); cls = st; }
   else if (st === 'inc') { text = 'INC'; cls = 'inc'; }
   else if (st === 'in-progress') { text = '…'; cls = 'ongoing'; }
-  return `<span class="mt ${cls}" title="Term ${n}">T${n} ${text}</span>`;
+  return s.one_term
+    ? `<span class="mt ${cls}" title="Final grade">Final ${text}</span>`
+    : `<span class="mt ${cls}" title="Term ${n}">T${n} ${text}</span>`;
 }
 
 function renderGlance() {
@@ -310,7 +314,7 @@ function renderGlance() {
   $('glanceList').innerHTML = list.map(s => `
     <div class="row-subj" tabindex="0" role="button" data-open="${s.subject_id}" aria-label="Open ${escapeHtml(s.subject)} details">
       <div class="row-main"><b>${escapeHtml(s.subject)}</b><small>${escapeHtml(s.teacher)}</small></div>
-      <div class="mini-terms">${TERM_IDS.map(n => miniTerm(n, s)).join('')}</div>
+      <div class="mini-terms">${termsOf(s).map(n => miniTerm(n, s)).join('')}</div>
       ${statusPill(s.status)}
     </div>`).join('') || '<div class="empty">No subjects yet. They will appear here once your teachers add them.</div>';
 }
@@ -324,7 +328,7 @@ function termChip(n, s) {
   if (st === 'passed' || st === 'failed') { text = g ?? (st === 'passed' ? 'Passed' : 'Failed'); cls = st; }
   else if (st === 'inc')                  { text = 'INC'; cls = 'inc'; }
   else if (st === 'in-progress')          { text = 'Ongoing'; cls = 'ongoing'; }
-  return `<div class="term ${cls}"><span>Term ${n}</span><strong>${text}</strong></div>`;
+  return `<div class="term ${cls}"><span>${s.one_term ? 'Final grade' : `Term ${n}`}</span><strong>${text}</strong></div>`;
 }
 
 function subjectCard(s) {
@@ -336,7 +340,7 @@ function subjectCard(s) {
     <article class="subj" tabindex="0" role="button" data-open="${s.subject_id}" aria-label="Open ${escapeHtml(s.subject)} details">
       <div class="subj-top"><h4>${escapeHtml(s.subject)}</h4>${statusPill(s.status)}</div>
       <p class="teacher">${escapeHtml(s.teacher)}${s.grade_level != null ? ' · Grade ' + escapeHtml(s.grade_level) : ''}${s.is_active ? '' : ' · Past'}</p>
-      <div class="terms">${TERM_IDS.map(n => termChip(n, s)).join('')}</div>
+      <div class="terms">${termsOf(s).map(n => termChip(n, s)).join('')}</div>
       ${hint ? `<p class="hint ${hint.cls}">${escapeHtml(hint.text)}</p>` : ''}
       <div class="subj-foot"><span>${avg}</span><span class="more">Details →</span></div>
     </article>`;
@@ -651,11 +655,12 @@ async function openSubjectModal(subjectId, trigger) {
       }).filter(Boolean).join('') || '—';
     };
 
+    const oneTerm = grades.length === 1 && grades[0].one_term;   // Specialized: no Term column, the grade is the final grade
     const rows = grades.map(g => {
       const done = g.qualitative === 'Passed' || g.qualitative === 'Failed';
       const qual = g.qualitative === 'INC / Not Submitted' ? 'INC' : g.qualitative;
       return `<tr>
-        <td style="font-weight:bold; background:#f9fafb;">${g.term}</td>
+        ${oneTerm ? '' : `<td style="font-weight:bold; background:#f9fafb;">${g.term}</td>`}
         <td class="bg-ww">${formatGroup(g, 'ww')}</td>
         <td class="bg-pt">${formatGroup(g, 'pt')}</td>
         <td class="bg-ex">${formatGroup(g, 'ex')}</td>
@@ -673,18 +678,18 @@ async function openSubjectModal(subjectId, trigger) {
       <div style="overflow-x:auto;">
         <table class="breakdown-table" style="width:100%; border-collapse:collapse;">
           <thead><tr>
-            <th style="width:60px;">Term</th>
+            ${oneTerm ? '' : '<th style="width:60px;">Term</th>'}
             <th class="bg-ww">Written / oral works</th>
             <th class="bg-pt">Product / performance tasks</th>
             <th class="bg-ex">Examinations</th>
-            <th style="width:90px;">Term grade</th>
+            <th style="width:90px;">${oneTerm ? 'Final grade' : 'Term grade'}</th>
             <th style="width:100px;">Status</th>
           </tr></thead><tbody>${rows}</tbody>
         </table>
       </div>
       <p class="modal-note">${grades.some(g => (g.activities || []).some(a => a.score !== undefined))
         ? `Scores are shown as <strong>your score</strong> / highest possible score. ${s && s.finished_by_teacher ? 'A dash means no score was recorded.' : 'An orange “— /” means the item is not submitted yet.'}`
-        : `Each item shows <strong>Submitted</strong> once your teacher has recorded it, or <strong>Not submitted</strong> if it is still missing. The term grade is shown with its descriptor once the term is graded.`}</p>`;
+        : `Each item shows <strong>Submitted</strong> once your teacher has recorded it, or <strong>Not submitted</strong> if it is still missing. ${oneTerm ? 'The final grade is shown with its descriptor once your teacher has graded the subject.' : 'The term grade is shown with its descriptor once the term is graded.'}`}</p>`;
   } catch (err) {
     $('modalContent').innerHTML = `${head}<p class="empty" style="color:var(--danger);">Could not load details: ${escapeHtml(err.message)}</p>`;
   }

@@ -35,7 +35,7 @@ const forStudent = (list) => list.map(s => ({
   term_grade: showRaw() ? s.term_grade : null,
 }));
 const finalAverageLetter = (list) => {
-  const done = list.filter(s => s.is_final && !s.has_inc && s.graded_count === TERMS.length && s.term_grade != null);
+  const done = list.filter(s => s.is_final && !s.has_inc && s.graded_count === (s.term_ids || TERMS).length && s.term_grade != null);
   return done.length ? letterOf(Math.round(done.reduce((t, s) => t + s.term_grade, 0) / done.length)) : null;
 };
 const QUALITATIVE = {
@@ -94,6 +94,9 @@ function summarizeSubject(sub, gs, given = {}) {
   const raw = showRaw();
   const finished = sub.subject_status === 'finished';
 
+  // Specialized subjects (SHS) have ONE term: that term is the final grade
+  const ids = sub.subject_type === 'Specialized' ? [1] : TERMS;
+
   const terms = {};
   for (const t of TERMS) terms[t] = termSummary(gs.find(x => Number(x.term) === t), finished);
 
@@ -103,13 +106,13 @@ function summarizeSubject(sub, gs, given = {}) {
   const missedIn = t => finished ? [] : terms[t].missing.filter(m =>
     !terms[t].overdue.includes(m) && (Number(given[t]?.[m.toLowerCase()]) || 0) > 0);
 
-  const graded   = TERMS.filter(t => terms[t].status === 'passed' || terms[t].status === 'failed');
-  const incTerms = TERMS.filter(t => terms[t].status === 'inc');
+  const graded   = ids.filter(t => terms[t].status === 'passed' || terms[t].status === 'failed');
+  const incTerms = ids.filter(t => terms[t].status === 'inc');
   const values   = graded.map(t => terms[t].grade);
   const sum      = values.reduce((a, b) => a + b, 0);
   const average  = values.length ? Math.round(sum / values.length) : null;
 
-  const isCompleted = graded.length === TERMS.length && incTerms.length === 0;
+  const isCompleted = graded.length === ids.length && incTerms.length === 0;
   // A subject the teacher finished is final once it has grades and no INC
   const isFinal = isCompleted || (finished && graded.length > 0 && incTerms.length === 0);
 
@@ -121,9 +124,9 @@ function summarizeSubject(sub, gs, given = {}) {
 
   // What the student still needs to finish with a rounded average of 75
   let target = null;
-  if (raw && !isFinal && !incTerms.length && graded.length && graded.length < TERMS.length) {
-    const left = TERMS.length - graded.length;
-    const needed = Math.ceil(((PASSING - 0.5) * TERMS.length - sum) / left);
+  if (raw && !isFinal && !incTerms.length && graded.length && graded.length < ids.length) {
+    const left = ids.length - graded.length;
+    const needed = Math.ceil(((PASSING - 0.5) * ids.length - sum) / left);
     target = {
       termsLeft: left,
       needed,
@@ -131,7 +134,7 @@ function summarizeSubject(sub, gs, given = {}) {
     };
   }
 
-  const pick = fn => Object.fromEntries(TERMS.map(t => [t, fn(terms[t])]));
+  const pick = fn => Object.fromEntries(ids.map(t => [t, fn(terms[t])]));
 
   return {
     subject_id:  sub.subject_id,
@@ -145,7 +148,9 @@ function summarizeSubject(sub, gs, given = {}) {
 
     term_status:  pick(t => t.status),
     term_overdue: pick(t => (finished ? [] : t.overdue)),
-    term_missed:  Object.fromEntries(TERMS.map(t => [t, missedIn(t)])),
+    term_missed:  Object.fromEntries(ids.map(t => [t, missedIn(t)])),
+    term_ids:     ids,
+    one_term:     ids.length === 1,
 
     term_grade:  average,
     status,
@@ -189,6 +194,7 @@ async function loadSubjects(userId) {
            sub.name        AS subject,
            sub.status      AS subject_status,
            sub.finished_at AS finished_at,
+           sub.subject_type AS subject_type,
            t.full_name     AS teacher,
            s.grade_level   AS grade_level
     FROM subjects sub
@@ -379,7 +385,7 @@ function buildAlerts(list, att, atRisk = null) {
   for (const s of list) {
     const ctx = { subject_id: s.subject_id, subject: s.subject };
     const open = { label: 'View subject', view: 'subjects', subject_id: s.subject_id };
-    const incTerms = TERMS.filter(t => s.term_status[t] === 'inc');
+    const incTerms = (s.term_ids || TERMS).filter(t => s.term_status[t] === 'inc');
 
     if (s.finished_by_teacher && incTerms.length) {
       add({
@@ -392,7 +398,7 @@ function buildAlerts(list, att, atRisk = null) {
       });
     }
 
-    for (const t of TERMS) {
+    for (const t of (s.term_ids || TERMS)) {
       const overdue = s.term_overdue[t] || [];
       const missed  = s.term_missed?.[t] || [];
       const st = s.term_status[t];
@@ -536,7 +542,7 @@ router.get('/subjects/:subjectId/details', async (req, res) => {
   const { subjectId } = req.params;
   try {
     const [authCheck] = await pool.query(`
-      SELECT sub.status AS subject_status
+      SELECT sub.status AS subject_status, sub.subject_type AS subject_type
       FROM subjects sub
       JOIN students s ON s.section_id = sub.section_id
       WHERE sub.id = ? AND s.user_id = ?
@@ -551,7 +557,8 @@ router.get('/subjects/:subjectId/details', async (req, res) => {
     );
 
     const raw = showRaw();
-    const result = TERMS.map(t => {
+    const termIds = authCheck[0].subject_type === 'Specialized' ? [1] : TERMS;   // Specialized = one term (the final grade)
+    const result = termIds.map(t => {
       const g = grades.find(x => Number(x.term) === t);
       const ts = termSummary(g, finished);
       const done = ts.status === 'passed' || ts.status === 'failed';
@@ -567,6 +574,7 @@ router.get('/subjects/:subjectId/details', async (req, res) => {
 
       return {
         term:               t,
+        one_term:           termIds.length === 1,
         activities,
         initial_grade:      raw && g ? g.initial_grade : undefined,
         term_grade:         done ? ts.grade : undefined,   // numeric term grade is always shown once the term is graded
