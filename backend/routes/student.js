@@ -556,12 +556,12 @@ router.get('/subjects/:subjectId/details', async (req, res) => {
       const ts = termSummary(g, finished);
       const done = ts.status === 'passed' || ts.status === 'failed';
 
-      // Always says whether each planned item was submitted; the score and max score are only sent when raw scores are enabled
+      // Says whether each planned item was submitted, along with its score and max score
       const activities = g ? ACTIVITIES.map(a => {
         const hps = Number(g[`${a}_hps`]) || 0;
         const submitted = g[a] !== null && g[a] !== undefined;
         const item = { field: a, planned: hps > 0, submitted, missing: hps > 0 && !submitted };
-        if (raw) { item.score = g[a]; item.hps = hps; }
+        item.score = g[a]; item.hps = hps;   // scores are always sent in the details view
         return item;
       }) : [];
 
