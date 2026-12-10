@@ -684,7 +684,7 @@ async function openSubjectModal(subjectId, trigger) {
       </div>
       <p class="modal-note">${grades.some(g => (g.activities || []).some(a => a.score !== undefined))
         ? `Scores are shown as <strong>your score</strong> / highest possible score. ${s && s.finished_by_teacher ? 'A dash means no score was recorded.' : 'An orange “— /” means the item is not submitted yet.'}`
-        : `Each item shows <strong>Submitted</strong> once your teacher has recorded it, or <strong>Not submitted</strong> if it is still missing. Term grades are letters: A Advancing, B Benchmarking, C Connecting, D Developing, E Emerging.`}</p>`;
+        : `Each item shows <strong>Submitted</strong> once your teacher has recorded it, or <strong>Not submitted</strong> if it is still missing. The term grade is shown with its descriptor once the term is graded.`}</p>`;
   } catch (err) {
     $('modalContent').innerHTML = `${head}<p class="empty" style="color:var(--danger);">Could not load details: ${escapeHtml(err.message)}</p>`;
   }

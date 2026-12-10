@@ -569,7 +569,7 @@ router.get('/subjects/:subjectId/details', async (req, res) => {
         term:               t,
         activities,
         initial_grade:      raw && g ? g.initial_grade : undefined,
-        term_grade:         raw && g ? g.term_grade : undefined,
+        term_grade:         done ? ts.grade : undefined,   // numeric term grade is always shown once the term is graded
         letter:             done ? letterOf(ts.grade) : null,
         descriptor:         done && g ? g.descriptor : null,
         qualitative:        QUALITATIVE[ts.status],
