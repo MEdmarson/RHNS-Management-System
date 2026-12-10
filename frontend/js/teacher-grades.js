@@ -17,11 +17,27 @@ function initSubjectType(subj) {
   if (!SUBJECT_WEIGHTS[type]) type = 'Core Subjects';
   sel.value = type;
   currentSubjectType = type;
+  applyTermOptions();
+}
+
+// Specialized subjects have only ONE term: hide Term 2, Term 3 and the Final Grade view
+function applyTermOptions() {
+  const termSel = document.getElementById('termSelect');
+  const oneTerm = currentSubjectType === 'Specialized';
+  Array.from(termSel.options).forEach(o => {
+    const hide = oneTerm && o.value !== '1';
+    o.hidden = hide;
+    o.disabled = hide;
+  });
+  if (oneTerm && termSel.value !== '1') termSel.value = '1';
 }
 
 function changeSubjectType() {
   currentSubjectType = document.getElementById('subjectTypeSelect').value;
   try { localStorage.setItem(`subjectType-${currentSubjectId}`, currentSubjectType); } catch (e) {}
+  const termBefore = document.getElementById('termSelect').value;
+  applyTermOptions();
+  if (document.getElementById('termSelect').value !== termBefore) { loadGradebook(); return; }   // was on Term 2/3/Final
   markUnsaved();
   updateHpsTotals();
 }

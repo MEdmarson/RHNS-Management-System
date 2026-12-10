@@ -9,6 +9,7 @@ const path = require('path');
 const pool = require('../config/db');
 const { authenticate, authorize } = require('../middleware/auth');
 const { buildClassRecord } = require('../utils/classRecordBuilder');
+const { buildClassRecordSpecialized } = require('../utils/classRecordBuilderSpecialized');
 
 const router = express.Router();
 router.use(authenticate, authorize('teacher'));
@@ -16,6 +17,11 @@ router.use(authenticate, authorize('teacher'));
 const TEMPLATE_PATH = path.join(__dirname, '..', 'templates', 'class-record-template.xlsx');
 let templateCache = null;
 const getTemplate = () => templateCache || (templateCache = fs.readFileSync(TEMPLATE_PATH));
+
+// Specialized subjects (SHS, Grade 12): ONE term, exported with the ECR-G12 workbook
+const SPECIALIZED_TEMPLATE_PATH = path.join(__dirname, '..', 'templates', 'class-record-template-specialized.xlsx');
+let specializedCache = null;
+const getSpecializedTemplate = () => specializedCache || (specializedCache = fs.readFileSync(SPECIALIZED_TEMPLATE_PATH));
 
 async function fetchTermRows(teacherId, subjectId, term) {
   const [rows] = await pool.query(`
@@ -53,15 +59,19 @@ router.get('/class-record/:subjectId/export', async (req, res) => {
     const meta = await fetchMeta(req.user.id, subjectId);
     if (!meta) return res.status(404).json({ error: 'Subject not found' });
 
-    const termRows = {};
-    for (const term of [1, 2, 3]) termRows[term] = await fetchTermRows(req.user.id, subjectId, term);
-
-    const buffer = await buildClassRecord({
-      templateBuf: getTemplate(),
-      meta,
-      subjectType: req.query.type || 'Core Subjects',
-      termRows
-    });
+    const subjectType = req.query.type || 'Core Subjects';
+    let buffer;
+    if (subjectType === 'Specialized') {
+      buffer = await buildClassRecordSpecialized({
+        templateBuf: getSpecializedTemplate(),
+        meta,
+        termRows: await fetchTermRows(req.user.id, subjectId, 1)
+      });
+    } else {
+      const termRows = {};
+      for (const term of [1, 2, 3]) termRows[term] = await fetchTermRows(req.user.id, subjectId, term);
+      buffer = await buildClassRecord({ templateBuf: getTemplate(), meta, subjectType, termRows });
+    }
 
     const safe = (str) => String(str).replace(/[^a-z0-9]+/gi, '_');
     const fileName = `ClassRecord_${safe(meta.subject_name)}_${safe(meta.section)}.xlsx`;

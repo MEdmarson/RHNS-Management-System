@@ -374,7 +374,8 @@ async function uploadGrades(event) {
   if (!file) return;
 
   // The .xlsx holds TERM 1, TERM 2 and TERM 3: one upload imports all of them (works from any term/Final view)
-  if (!confirm('Import grades for Term 1, Term 2 and Term 3 from this file? This will overwrite existing scores for the terms found in the file.')) {
+  const terms = currentSubjectType === 'Specialized' ? 'Term 1' : 'Term 1, Term 2 and Term 3';
+  if (!confirm(`Import grades for ${terms} from this file? This will overwrite existing scores for the terms found in the file.`)) {
     event.target.value = '';
     return;
   }

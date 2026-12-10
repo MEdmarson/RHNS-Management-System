@@ -54,6 +54,7 @@ const SUBJECT_WEIGHTS = {
   'Design and Innovation':                       [0.40, 0.60, 0.00],
   'Field Exposure':                              [0.15, 0.70, 0.15],
   'Research Electives':                          [0.40, 0.60, 0.00],
+  'Specialized':                                 [0.25, 0.45, 0.30],   // SHS (ECR-G12): one term only
   'TechPro Electives':                           [0.15, 0.65, 0.20],
   'Work Immersion':                              [0.20, 0.80, 0.00]
 };
@@ -399,7 +400,8 @@ router.post('/grades/import', upload.single('file'), asyncRoute(async (req, res)
   // 2. What are we importing?
   const buf = req.file.buffer;
   const isXlsx = /\.xlsx?$/i.test(req.file.originalname || '') || (buf[0] === 0x50 && buf[1] === 0x4b); // "PK" = zip
-  const terms = (isXlsx && termParam === 'all') ? [1, 2, 3] : [Number(termParam)];
+  // Specialized subjects have ONE term, so only the TERM 1 sheet is read
+  const terms = (isXlsx && termParam === 'all') ? (subjectType === 'Specialized' ? [1] : [1, 2, 3]) : [Number(termParam)];
   if (terms.some((t) => ![1, 2, 3].includes(t))) {
     return res.status(400).json({ error: isXlsx ? 'Invalid term.' : 'A CSV holds one term. Choose Term 1, 2 or 3 and upload again.' });
   }

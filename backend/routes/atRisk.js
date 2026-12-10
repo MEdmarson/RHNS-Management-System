@@ -84,6 +84,7 @@ const SUBJECT_WEIGHTS = {
   'Design and Innovation':                       [0.40, 0.60, 0.00],
   'Field Exposure':                              [0.15, 0.70, 0.15],
   'Research Electives':                          [0.40, 0.60, 0.00],
+  'Specialized':                                 [0.25, 0.45, 0.30],   // SHS (ECR-G12): one term only
   'TechPro Electives':                           [0.15, 0.65, 0.20],
   'Work Immersion':                              [0.20, 0.80, 0.00]
 };
