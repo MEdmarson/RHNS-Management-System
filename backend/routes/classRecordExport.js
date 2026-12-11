@@ -44,7 +44,8 @@ async function fetchTermRows(teacherId, subjectId, term) {
 
 async function fetchMeta(teacherId, subjectId) {
   const [[meta]] = await pool.query(`
-    SELECT sub.name AS subject_name, sec.name AS section, u.full_name AS teacher_name
+    SELECT sub.name AS subject_name, sec.name AS section, u.full_name AS teacher_name,
+           (SELECT MIN(st.grade_level) FROM students st WHERE st.section_id = sec.id) AS grade_level
     FROM subjects sub
     JOIN sections sec ON sec.id = sub.section_id
     JOIN users u      ON u.id = sub.teacher_id

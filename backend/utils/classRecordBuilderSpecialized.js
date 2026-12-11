@@ -16,6 +16,17 @@ const num = (v) => (v === null || v === undefined || v === '' || isNaN(Number(v)
 const hps = (v) => Number(v) || 0;
 
 // Sheet2 / Sheet3 are hidden lookup sheets: Sheet2!A2:D42 is "subject, WW, PT, EXAM"
+function weightsOf(wb, name) {
+  const ws = wb.getWorksheet('Sheet2');
+  for (let r = 2; r <= 42; r++) {
+    if (ws && String(ws.getCell(`A${r}`).value) === name) {
+      const n = (c) => Number(ws.getCell(`${c}${r}`).value);
+      if ([n('B'), n('C'), n('D')].every(Number.isFinite)) return { ww: n('B'), pt: n('C'), ex: n('D') };
+    }
+  }
+  return DEFAULT_WEIGHTS;
+}
+
 function findSubjectName(wb, subjectName) {
   const ws = wb.getWorksheet('Sheet2');
   if (!ws) return null;
@@ -25,6 +36,99 @@ function findSubjectName(wb, subjectName) {
     if (v && String(v).replace(/\s+/g, ' ').trim().toLowerCase() === want) return String(v);
   }
   return null;
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// The template's formulas keep the results Excel saved for an EMPTY sheet. For the rows we filled, store the
+// real results too, so the grades are already visible in Protected View / previews / apps that do not recalculate.
+// (Excel still recalculates everything on open: fullCalcOnLoad.)
+// ---------------------------------------------------------------------------------------------
+const TRANSMUTATION = [
+  [99.49,100],[98.31,99],[97.13,98],[95.95,97],[94.77,96],[93.59,95],[92.41,94],[91.23,93],
+  [90.05,92],[88.87,91],[87.69,90],[86.51,89],[85.33,88],[84.15,87],[82.97,86],[81.79,85],
+  [80.61,84],[79.43,83],[78.25,82],[77.07,81],[75.89,80],[74.71,79],[73.53,78],[72.35,77],
+  [71.17,76],[69.99,75],[65.33,74],[60.66,73],[56,72],[51.33,71],[46.66,70],[42,69],
+  [37.33,68],[32.67,67],[28,66],[23.34,65],[18.67,64],[14,63],[9.34,62],[4.67,61],[0,60]
+];
+const transmute = (w) => (TRANSMUTATION.find(([min]) => w > min) || [0, 0])[1];
+const descriptor = (g) => g > 89 ? 'Advancing' : g > 79 ? 'Benchmarking' : g > 74 ? 'Connecting' : g > 64 ? 'Developing' : g > 0 ? 'Emerging' : 0;
+const BLANK = ' ';
+
+function storeComputedResults(ws, { males, females, weights }) {
+  const numv = (c) => { const v = ws.getCell(c).value; return typeof v === 'number' ? v : 0; };
+  const hpsOf = (c) => numv(c);
+  const [H15, N15] = [['C', 'D', 'E', 'F', 'G'], ['K', 'L', 'M']].map((cols) => cols.reduce((a, c) => a + hpsOf(`${c}15`), 0));
+  const [Q15, R15, S15] = ['Q15', 'R15', 'S15'].map(hpsOf);
+  const wC13 = weights.ww, wK13 = weights.pt, wQ13 = weights.ex;
+
+  const set = (addr, result) => {
+    const cell = ws.getCell(addr);
+    const v = cell.value;
+    if (v && typeof v === 'object' && (v.formula || v.sharedFormula)) cell.value = { ...v, result };
+  };
+  const ok = (x) => typeof x === 'number' && isFinite(x);
+
+  // row 13 (weights) and row 15 (totals of the highest possible scores)
+  set('C13', wC13); set('K13', wK13); set('Q13', wQ13);
+  set('H15', H15); set('J15', 100 * wC13);
+  set('N15', N15); set('P15', 100 * wK13);
+  set('T15', Q15 + R15 + S15); set('V15', 100 * wQ13);
+
+  const rowsDone = [];   // [rowNumber, descriptor, exam scores] of the learners that have grades
+  const doRow = (r) => {
+    const sc = (cols) => cols.map((c) => numv(`${c}${r}`));
+    const [ww, pt, ex] = [sc(['C', 'D', 'E', 'F', 'G']), sc(['K', 'L', 'M']), sc(['Q', 'R', 'S'])];
+    const has = [...ww, ...pt, ...ex].some((n) => n !== 0) ||
+      ['C', 'D', 'E', 'F', 'G', 'K', 'L', 'M', 'Q', 'R', 'S'].some((c) => ws.getCell(`${c}${r}`).value === 0);
+    if (!has) return;
+
+    const H = ww.reduce((a, b) => a + b, 0);
+    const I = H === 0 ? BLANK : H / H15 * 100;
+    const J = ok(I) ? I * wC13 : BLANK;
+    const N = pt.reduce((a, b) => a + b, 0);
+    const O = N === 0 ? BLANK : N / N15 * 100;
+    const P = ok(O) ? O * wK13 : BLANK;
+    const T = ex.reduce((a, b) => a + b, 0);
+    const U = T === 0 ? BLANK : (ex[0] / Q15 * 30) + (ex[1] / R15 * 30) + (ex[2] / S15 * 40);
+    const V = ok(U) ? U * wQ13 : BLANK;
+    const W = (J === 0 || P === 0) ? BLANK : [J, P, V].filter(ok).reduce((a, b) => a + b, 0);
+    const X = W === BLANK ? BLANK : (W > 0 ? transmute(W) : 0);
+    const Y = X === BLANK ? BLANK : descriptor(X);
+
+    const errDiv = { error: '#DIV/0!' };
+    set(`H${r}`, H); set(`I${r}`, H15 || H === 0 ? I : errDiv); set(`J${r}`, J);
+    set(`N${r}`, N); set(`O${r}`, N15 || N === 0 ? O : errDiv); set(`P${r}`, P);
+    set(`T${r}`, T); set(`U${r}`, (Q15 && R15 && S15) || T === 0 ? U : errDiv); set(`V${r}`, V);
+    set(`W${r}`, W); set(`X${r}`, X); set(`Y${r}`, Y);
+    rowsDone.push({ r, Y, ex });
+  };
+  males.slice(0, MALE_LAST - MALE_FIRST + 1).forEach((_, i) => doRow(MALE_FIRST + i));
+  females.slice(0, FEMALE_LAST - FEMALE_FIRST + 1).forEach((_, i) => doRow(FEMALE_FIRST + i));
+
+  // --- performance profile (rows 135-139) and basic statistics ---
+  const LEVELS = ['Advancing', 'Benchmarking', 'Connecting', 'Developing', 'Emerging'];
+  const isMale = (r) => r >= MALE_FIRST && r <= MALE_LAST;
+  const cnt = LEVELS.map((lv) => [rowsDone.filter((x) => isMale(x.r) && x.Y === lv).length, rowsDone.filter((x) => !isMale(x.r) && x.Y === lv).length]);
+  const sumM = cnt.reduce((a, [m]) => a + m, 0), sumF = cnt.reduce((a, [, f]) => a + f, 0), sumT = sumM + sumF;
+  cnt.forEach(([m, f], i) => {
+    const row = 135 + i;
+    set(`C${row}`, m); set(`G${row}`, f); set(`J${row}`, m + f);
+    set(`E${row}`, sumM ? m / sumM * 100 : BLANK);
+    set(`I${row}`, sumF ? f / sumF * 100 : BLANK);
+    set(`K${row}`, sumT ? (m + f) / sumT * 100 : BLANK);
+  });
+  set('V135', cnt.slice(0, 3).reduce((a, [m, f]) => a + m + f, 0));
+  set('V136', cnt.slice(3).reduce((a, [m, f]) => a + m + f, 0));
+
+  const exCols = ['Q', 'R', 'S'], hp = [Q15, R15, S15];
+  exCols.forEach((c, i) => {
+    const vals = [];
+    for (let r = MALE_FIRST; r <= FEMALE_LAST; r++) { const v = ws.getCell(`${c}${r}`).value; if (typeof v === 'number') vals.push(v); }
+    const mean = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : BLANK;
+    set(`${c}136`, mean);
+    set(`${c}137`, ok(mean) && hp[i] ? mean / hp[i] : BLANK);
+  });
 }
 
 // termRows: rows of ONE term (see fetchTermRows in classRecordExport.js)
@@ -37,7 +141,11 @@ async function buildClassRecordSpecialized({ templateBuf, meta, termRows, school
   // --- header ---
   ws.getCell('A10').value = 'FIRST TERM';
   ws.getCell('W10').value = 'SPECIALIZED';
-  ws.getCell('P10').value = String(meta.teacher_name || '').toUpperCase();
+  const teacher = String(meta.teacher_name || '').toUpperCase();
+  ws.getCell('P10').value = teacher;
+  ws.getCell('B130').value = teacher;       // "Subject teacher" under "Prepared by" (the template has =P10 here; a plain value always displays)
+  const level = Number(meta.grade_level) || Number((String(meta.section || '').match(/\b(?:G|GRADE)\s*-?\s*(\d{1,2})/i) || [])[1]) || null;
+  if (level) ws.getCell('H10').value = level;
   ws.getCell('H11').value = String(meta.section || '').toUpperCase();
   if (school.name)  ws.getCell('G7').value = school.name;
   if (school.id)    ws.getCell('V5').value = school.id;
@@ -78,13 +186,15 @@ async function buildClassRecordSpecialized({ templateBuf, meta, termRows, school
   const overflow = fill(males, MALE_FIRST, MALE_LAST) + fill(females, FEMALE_FIRST, FEMALE_LAST);
   if (overflow) console.warn(`[export] ${overflow} learner(s) did not fit the template (60 male / 50 female rows).`);
 
-  // Drop the stale cached results of the template's formulas so Excel / LibreOffice / Google Sheets always recompute them
-  ws.eachRow({ includeEmpty: false }, (row) => row.eachCell({ includeEmpty: false }, (cell) => {
-    const v = cell.value;
-    if (v && typeof v === 'object' && (v.formula || v.sharedFormula)) {
-      cell.value = v.formula ? { formula: v.formula } : { sharedFormula: v.sharedFormula, ref: v.ref };
-    }
-  }));
+  // --- fit the sheet to the class: hide the unused rows of each block (formulas keep working) ---
+  const hideUnused = (count, first, last, headerRow) => {
+    for (let r = first + count; r <= last; r++) ws.getRow(r).hidden = true;
+    if (count === 0) ws.getRow(headerRow).hidden = true;       // no learners of this gender: hide the MALE / FEMALE bar too
+  };
+  hideUnused(Math.min(males.length, MALE_LAST - MALE_FIRST + 1), MALE_FIRST, MALE_LAST, 17);
+  hideUnused(Math.min(females.length, FEMALE_LAST - FEMALE_FIRST + 1), FEMALE_FIRST, FEMALE_LAST, 78);
+
+  storeComputedResults(ws, { males, females, weights: known ? weightsOf(wb, known) : DEFAULT_WEIGHTS });
 
   // Make Excel recalculate every formula when the file is opened
   wb.calcProperties = { ...(wb.calcProperties || {}), fullCalcOnLoad: true };
