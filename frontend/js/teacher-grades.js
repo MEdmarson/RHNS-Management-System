@@ -168,9 +168,8 @@ async function loadGradebook() {
   document.getElementById('gradebookSearch').value = ''; 
   renderGradebook();
   
-  // Reset unsaved changes on fresh load
-  hasUnsavedChanges = false;
-  document.getElementById('unsavedIndicator').style.display = 'none';
+  // Fresh load = everything on screen matches the database
+  setSaveState('saved');
 }
 
 function renderGradebook() {
@@ -202,7 +201,7 @@ function renderGradebook() {
                      data-idx="${originalIndex}" data-field="${field}" 
                      value="${val}" placeholder="${placeholder}"
                      class="${missingClass}"
-                     oninput="calculateRow(this)" onchange="markUnsaved()">`;
+                     oninput="calculateRow(this); markUnsaved()">`;
     };
 
     return `
@@ -279,23 +278,23 @@ function restoreGradebookLayout() {
     </tr>
     <tr style="background:#fffbeb; font-size: 11px;">
       <th class="name-col" style="text-align: right; padding-right: 8px;">HIGHEST POSSIBLE SCORE</th>
-      <th><input type="number" class="hps-input" id="hps-ww1" value="0" onchange="markUnsaved()"></th>
-      <th><input type="number" class="hps-input" id="hps-ww2" value="0" onchange="markUnsaved()"></th>
-      <th><input type="number" class="hps-input" id="hps-ww3" value="0" onchange="markUnsaved()"></th>
-      <th><input type="number" class="hps-input" id="hps-ww4" value="0" onchange="markUnsaved()"></th>
-      <th><input type="number" class="hps-input" id="hps-ww5" value="0" onchange="markUnsaved()"></th>
+      <th><input type="number" class="hps-input" id="hps-ww1" value="0" oninput="markUnsaved()"></th>
+      <th><input type="number" class="hps-input" id="hps-ww2" value="0" oninput="markUnsaved()"></th>
+      <th><input type="number" class="hps-input" id="hps-ww3" value="0" oninput="markUnsaved()"></th>
+      <th><input type="number" class="hps-input" id="hps-ww4" value="0" oninput="markUnsaved()"></th>
+      <th><input type="number" class="hps-input" id="hps-ww5" value="0" oninput="markUnsaved()"></th>
       <th class="computed-cell" id="hps-ww-total">0</th>
       <th>100</th>
       <th id="hps-ww-ws">20</th>
-      <th><input type="number" class="hps-input" id="hps-pt1" value="0" onchange="markUnsaved()"></th>
-      <th><input type="number" class="hps-input" id="hps-pt2" value="0" onchange="markUnsaved()"></th>
-      <th><input type="number" class="hps-input" id="hps-pt3" value="0" onchange="markUnsaved()"></th>
+      <th><input type="number" class="hps-input" id="hps-pt1" value="0" oninput="markUnsaved()"></th>
+      <th><input type="number" class="hps-input" id="hps-pt2" value="0" oninput="markUnsaved()"></th>
+      <th><input type="number" class="hps-input" id="hps-pt3" value="0" oninput="markUnsaved()"></th>
       <th class="computed-cell" id="hps-pt-total">0</th>
       <th>100</th>
       <th id="hps-pt-ws">50</th>
-      <th><input type="number" class="hps-input" id="hps-ex1" value="0" onchange="markUnsaved()"></th>
-      <th><input type="number" class="hps-input" id="hps-ex2" value="0" onchange="markUnsaved()"></th>
-      <th><input type="number" class="hps-input" id="hps-ex3" value="0" onchange="markUnsaved()"></th>
+      <th><input type="number" class="hps-input" id="hps-ex1" value="0" oninput="markUnsaved()"></th>
+      <th><input type="number" class="hps-input" id="hps-ex2" value="0" oninput="markUnsaved()"></th>
+      <th><input type="number" class="hps-input" id="hps-ex3" value="0" oninput="markUnsaved()"></th>
       <th class="computed-cell" id="hps-ex-total">0</th>
       <th>100</th>
       <th id="hps-ex-ws">30</th>
@@ -387,16 +386,29 @@ function onGradebookSearch() {
 }
 
 function markUnsaved() {
-  hasUnsavedChanges = true;
-  document.getElementById('unsavedIndicator').style.display = 'inline';
+  setSaveState('dirty');
+}
+
+// One place that keeps hasUnsavedChanges, the red indicator and the Save button in sync.
+// 'saved'  -> button reads "✓ Saved" and is disabled (nothing to save)
+// 'dirty'  -> button reads "💾 Save All Changes" and is enabled
+// 'saving' -> button reads "Saving..." and is disabled while the request runs
+function setSaveState(state) {
+  hasUnsavedChanges = state === 'dirty';
+  const ind = document.getElementById('unsavedIndicator');
+  if (ind) ind.style.display = hasUnsavedChanges ? 'inline' : 'none';
+  const btn = document.getElementById('saveBtn');
+  if (!btn) return;
+  btn.classList.toggle('is-saved', state === 'saved');
+  btn.disabled = state !== 'dirty';
+  btn.textContent = state === 'saved' ? '✓ Saved' : state === 'saving' ? 'Saving...' : '💾 Save All Changes';
+  btn.title = state === 'saved' ? 'All changes are saved' : '';
 }
 
 async function saveAllGrades() {
   if (currentGradebookMode === 'final') return; 
 
-  const btn = document.getElementById('saveBtn');
-  btn.textContent = 'Saving...';
-  btn.disabled = true;
+  setSaveState('saving');
 
   const term = document.getElementById('termSelect').value;
   const inputs = document.querySelectorAll('#gradebookBody tr input');
@@ -433,13 +445,10 @@ async function saveAllGrades() {
     const rows = Object.values(payload);
     if (rows.length) await apiFetch('/teacher/grades/batch', { method: 'POST', body: JSON.stringify({ rows }) });
     showToast('All grades saved successfully!');
-    hasUnsavedChanges = false;
-    document.getElementById('unsavedIndicator').style.display = 'none';
+    setSaveState('saved');
     loadGradebook(); 
   } catch (err) {
     showToast('Error saving grades.', 'error');
-  } finally {
-    btn.textContent = '💾 Save All Changes';
-    btn.disabled = false;
+    setSaveState('dirty');   // still unsaved: let them try again
   }
 }

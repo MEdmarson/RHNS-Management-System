@@ -29,8 +29,7 @@ window.addEventListener('popstate', async (e) => {
       history.pushState({ view: currentViewName }, '', '#' + currentViewName);
       return;
     }
-    hasUnsavedChanges = false;
-    document.getElementById('unsavedIndicator').style.display = 'none';
+    setSaveState('saved');
   }
 
   const targetView = e.state?.view;
@@ -68,8 +67,7 @@ function showView(name, el) {
     const leave = confirm('You have unsaved changes. Are you sure you want to leave?');
     if (!leave) return;
     
-    hasUnsavedChanges = false;
-    document.getElementById('unsavedIndicator').style.display = 'none';
+    setSaveState('saved');
   }
 
   pushViewState(name);

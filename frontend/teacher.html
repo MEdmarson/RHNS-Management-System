@@ -21,6 +21,8 @@
     }
     .close-btn { position: absolute; top: 15px; right: 20px; font-size: 24px; cursor: pointer; color: var(--muted); }
     .close-btn:hover { color: var(--danger); }
+    /* Save button when there is nothing left to save */
+    #saveBtn.is-saved, #saveBtn.is-saved:disabled { background: #dcfce7; color: #166534; border: 1px solid #86efac; opacity: 1; cursor: default; }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 
   </style>
@@ -107,7 +109,7 @@
               </div>
 
               <div class="gb-actions">
-                <button class="btn" id="saveBtn" onclick="saveAllGrades()">💾 Save All Changes</button>
+                <button class="btn is-saved" id="saveBtn" onclick="saveAllGrades()" disabled>✓ Saved</button>
                 <button class="btn btn-secondary" onclick="downloadExcel()" title="Download the class record as an Excel file">📥 Download Excel</button>
                 <input type="file" id="excelUpload" accept=".xlsx" style="display: none;" onchange="uploadGrades(event)">
                 <button class="btn btn-secondary" onclick="document.getElementById('excelUpload').click()" title="Upload the class record (.xlsx). Terms 1, 2 and 3 are all imported.">📤 Upload Grades</button>
