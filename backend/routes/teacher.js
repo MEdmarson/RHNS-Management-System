@@ -269,12 +269,39 @@ const normName = (s) => String(s || '')
 
 const normLrn = (s) => String(s || '').replace(/\D/g, '');
 
+// Finds the sheet for a term. Teachers often rename or re-save the file, so the tab may be
+// "Sheet1" instead of "TERM 1". Order of checks:
+//   1. tab named "TERM n"
+//   2. a visible tab whose title cell (A1) says "... TERM n" (e.g. "CLASS RECORD - TERM 1")
+//   3. Term 1 only: the single visible tab that looks like a class record (HPS label in A15)
+function findTermSheet(wb, term) {
+  const wanted = `TERM ${term}`;
+  const byName = wb.SheetNames.find((n) => n.trim().toUpperCase() === wanted);
+  if (byName) return byName;
+
+  const meta = (wb.Workbook && wb.Workbook.Sheets) || [];
+  const visible = wb.SheetNames.filter((n, i) => !(meta[i] && meta[i].Hidden));
+  const text = (n, addr) => String((wb.Sheets[n][addr] || {}).v || '').toUpperCase();
+
+  const byTitle = visible.find((n) => {
+    const m = text(n, 'A1').match(/TERM\s*(\d)/);
+    return m && Number(m[1]) === term;
+  });
+  if (byTitle) return byTitle;
+
+  if (term === 1) {
+    const records = visible.filter((n) => /HIGHEST\s+POSSIBLE\s+SCORE/.test(text(n, 'A15')));
+    if (records.length === 1) return records[0];
+  }
+  return null;
+}
+
 // Read the class-record .xlsx itself (the same file you download with "Download Excel").
 // Converts the TERM sheet into the same row format the CSV import uses, including the HPS row.
 function parseClassRecordXlsx(buffer, term) {
   const wb = XLSX.read(buffer, { type: 'buffer' });
   const wanted = `TERM ${term}`;
-  const sheetName = wb.SheetNames.find((n) => n.trim().toUpperCase() === wanted);
+  const sheetName = findTermSheet(wb, term);
   if (!sheetName) throw new Error(`Sheet "${wanted}" was not found in the Excel file.`);
   const ws = wb.Sheets[sheetName];
 
