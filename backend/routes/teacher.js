@@ -63,6 +63,17 @@ const transmute = (initial) => (TRANSMUTATION.find(([min]) => initial > min) || 
 const normalizeGender = (g) => String(g || '').trim().toLowerCase().startsWith('f') ? 'female' : 'male';
 const val = (v) => (v === null || v === undefined || v === '') ? null : Number(v);
 
+// Exam component: Summative Test 1 (ex1) 30%, Summative Exam 2 (ex2) 30%, Term Exam (ex3) 40%
+// (browser copy is in teacher-utils.js, keep them equal)
+const EXAM_PARTS = [0.30, 0.30, 0.40];
+const examPercent = (scores, hps) => {
+  let sum = 0, used = 0;
+  EXAM_PARTS.forEach((w, i) => {
+    if (hps[i] > 0) { sum += (scores[i] || 0) / hps[i] * w; used += w; }
+  });
+  return used === 0 ? 0 : sum / used * 100;   // parts with no HPS yet are left out
+};
+
 // --- GRADES: shared by POST /grades and POST /grades/batch ---
 const GRADE_COLS = [
   'student_id', 'subject_id', 'term',
@@ -83,7 +94,6 @@ const buildGradeValues = (g) => {
 
   const ww_hps = calcN(g.ww1_hps) + calcN(g.ww2_hps) + calcN(g.ww3_hps) + calcN(g.ww4_hps) + calcN(g.ww5_hps);
   const pt_hps = calcN(g.pt1_hps) + calcN(g.pt2_hps) + calcN(g.pt3_hps);
-  const ex_hps = calcN(g.ex1_hps) + calcN(g.ex2_hps) + calcN(g.ex3_hps);
 
   const missing = [];
   if (g.ww1_hps > 0 && ww1 === null) missing.push('WW1');
@@ -106,7 +116,7 @@ const buildGradeValues = (g) => {
   if (hasAnyGrade) {
     const ww_ps = ww_hps === 0 ? 0 : ((calcN(ww1)+calcN(ww2)+calcN(ww3)+calcN(ww4)+calcN(ww5)) / ww_hps) * 100;
     const pt_ps = pt_hps === 0 ? 0 : ((calcN(pt1)+calcN(pt2)+calcN(pt3)) / pt_hps) * 100;
-    const ex_ps = ex_hps === 0 ? 0 : ((calcN(ex1)+calcN(ex2)+calcN(ex3)) / ex_hps) * 100;
+    const ex_ps = examPercent([ex1, ex2, ex3], [calcN(g.ex1_hps), calcN(g.ex2_hps), calcN(g.ex3_hps)]);
 
     const [wWW, wPT, wEX] = SUBJECT_WEIGHTS[g.subject_type] || SUBJECT_WEIGHTS['Core Subjects'];
     const rawInitial = (ww_ps * wWW) + (pt_ps * wPT) + (ex_ps * wEX);   // unrounded, same as Excel

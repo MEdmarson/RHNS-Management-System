@@ -23,6 +23,19 @@ const TRANSMUTATION = [
   [37.33,68],[32.67,67],[28,66],[23.34,65],[18.67,64],[14,63],[9.34,62],[4.67,61],[0,60]
 ];
 
+// Exam component: Summative Test 1 (ex1) 30%, Summative Exam 2 (ex2) 30%, Term Exam (ex3) 40%
+const EXAM_PARTS = [0.30, 0.30, 0.40];
+
+// Returns the exam percentage score (0-100). Parts with no highest possible score yet are left out
+// and the remaining weights are scaled up to 100%.
+function examPercent(scores, hps) {
+  let sum = 0, used = 0;
+  EXAM_PARTS.forEach((w, i) => {
+    if (hps[i] > 0) { sum += (scores[i] || 0) / hps[i] * w; used += w; }
+  });
+  return used === 0 ? 0 : sum / used * 100;
+}
+
 function transmute(initial) {
   for (const [min, grade] of TRANSMUTATION) if (initial > min) return grade;
   return 0;

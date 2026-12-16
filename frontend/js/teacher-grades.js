@@ -102,6 +102,10 @@ function calculateRowEl(tr) {
   const ww = group(['ww1','ww2','ww3','ww4','ww5'], wWW);
   const pt = group(['pt1','pt2','pt3'], wPT);
   const ex = group(['ex1','ex2','ex3'], wEX);
+  if (ex.ps !== null) {   // weighted 30 / 30 / 40 instead of total / total
+    ex.ps = examPercent(['ex1','ex2','ex3'].map(getVal), ['ex1','ex2','ex3'].map(getHps));
+    ex.ws = ex.ps * wEX;
+  }
 
   let initial = null;
   if (ww.ws !== 0 && pt.ws !== 0) initial = (ww.ws || 0) + (pt.ws || 0) + (ex.ws || 0);

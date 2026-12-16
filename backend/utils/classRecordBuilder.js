@@ -162,7 +162,10 @@ function calcRow(sc, H, w) {
   out.O = out.N === 0 ? SP : (sum(H.pt) === 0 ? undefined : out.N / sum(H.pt) * 100);
   out.P = typeof out.O === 'number' ? out.O * w[1] : SP;
   out.T = sum(sc.ex);
-  out.U = out.T === 0 ? SP : (sum(H.ex) === 0 ? undefined : out.T / sum(H.ex) * 100);
+  // Exam: Summative Test 1 30%, Summative Exam 2 30%, Term Exam 40% (parts with no HPS are left out)
+  let exSum = 0, exUsed = 0;
+  [30, 30, 40].forEach((p, i) => { if (H.ex[i] > 0) { exSum += (sc.ex[i] || 0) / H.ex[i] * p; exUsed += p; } });
+  out.U = (out.T === 0 || exUsed === 0) ? SP : exSum / exUsed * 100;
   out.V = typeof out.U === 'number' ? out.U * w[2] : SP;
   if (out.J === 0 || out.P === 0) out.W = SP;
   else out.W = [out.J, out.P, out.V].reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0);
@@ -337,7 +340,7 @@ function buildTermSheet(xml, term, ctx) {
     add('P', { f: `IFERROR(O${r}*$K$13," ")`, v: c.P });
     ['Q', 'R', 'S'].forEach((col, k) => add(col, sc(st.sc.ex, k)));
     add('T', { f: `SUM(Q${r}:S${r})`, v: c.T });
-    add('U', { f: `IF(OR(T${r}=0)," ",T${r}/$T$15*100)`, v: c.U });
+    add('U', { f: `IF(T${r}=0," ",IFERROR((IF($Q$15>0,Q${r}/$Q$15*30,0)+IF($R$15>0,R${r}/$R$15*30,0)+IF($S$15>0,S${r}/$S$15*40,0))/(IF($Q$15>0,30,0)+IF($R$15>0,30,0)+IF($S$15>0,40,0))*100," "))`, v: c.U });
     add('V', { f: `IFERROR(U${r}*$Q$13," ")`, v: c.V });
     add('W', { f: `IF(OR(J${r}=0,P${r}=0)," ",SUM(J${r},P${r},V${r}))`, v: c.W });
     add('X', { f: NESTED_X(r), v: c.X });
